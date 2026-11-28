@@ -15,6 +15,8 @@ import './Dashboard.css';
 
 import ProjectUsageCard from '../../components/dashboard/ProjectUsageCard';
 
+import { buildWidgetTestPage } from '../../lib/widgetTestPage';
+
 const TABS = ['Documents', 'API Keys', 'Embed Widget', 'Console'];
 
 export default function ApiDetail() {
@@ -158,10 +160,7 @@ export default function ApiDetail() {
   };
 
   const openTestPage = () => {
-    const html =
-      '<!doctype html><html><head><meta charset="utf-8"><title>Widget test</title></head>' +
-      '<body style="font-family:sans-serif;padding:40px"><h1>My website</h1>' +
-      '<p>The chat bubble should appear in the corner.</p>' + embedScript + '</body></html>';
+    const html = buildWidgetTestPage(embedScript);
     window.open(URL.createObjectURL(new Blob([html], { type: 'text/html' })), '_blank');
   };
 
