@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Trash2, Plus, Code2, KeyRound, FileText, RefreshCcw, MessageSquareCode, FileCode2, GitBranch } from 'lucide-react';
 import { PluginAPI, DocumentsAPI } from '../../lib/api';
@@ -17,6 +17,8 @@ import ProjectUsageCard from '../../components/dashboard/ProjectUsageCard';
 
 import { buildWidgetTestPage } from '../../lib/widgetTestPage';
 
+import { getFrameworkSnippets } from '../../lib/embedFrameworks';
+
 const TABS = ['Documents', 'API Keys', 'Embed Widget', 'Console'];
 
 export default function ApiDetail() {
@@ -27,6 +29,9 @@ export default function ApiDetail() {
   const [status, setStatus] = useState(null);
   const [keys, setKeys] = useState([]);
   const [embedScript, setEmbedScript] = useState('');
+  const [framework, setFramework] = useState('html');
+  const frameworks = useMemo(() => getFrameworkSnippets(embedScript), [embedScript]);
+  const activeFramework = frameworks.find((f) => f.id === framework) || frameworks[0];
   const [tab, setTab] = useState('Documents');
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -347,14 +352,38 @@ export default function ApiDetail() {
             <h3 style={{ fontSize: 15.5 }}>Embed script</h3>
           </div>
           <p style={{ fontSize: 13, marginBottom: 14 }}>
-            Paste this snippet before the closing <code>&lt;/body&gt;</code> tag of any page to add a floating
-            chat widget backed by this project. It already contains your public key. You can change
+            Choose your framework to get a ready-to-paste snippet for this project. Every version loads the same chat
+            widget and already contains your public key. You can change
             <code> data-title</code>, <code>data-welcome</code>, <code>data-color</code> and <code>data-position</code>
             (<code>bottom-right</code> or <code>bottom-left</code>).
           </p>
-          <pre>{embedScript}</pre>
+
+          {frameworks.length > 1 && (
+            <div className="fw-tabs" role="tablist" aria-label="Framework">
+              {frameworks.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={f.id === activeFramework.id}
+                  className={`fw-tab ${f.id === activeFramework.id ? 'active' : ''}`}
+                  onClick={() => setFramework(f.id)}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <p style={{ fontSize: 13, margin: '10px 0 12px' }}>{activeFramework.note}</p>
+          <div className="fw-file">{activeFramework.file}</div>
+          <pre className="fw-code">{activeFramework.code}</pre>
+
           <div className="flex gap-2 mt-4">
-            <button className="btn btn-primary btn-sm" onClick={() => copyText(embedScript, 'Snippet copied.')}>
+            <button
+              className="btn btn-primary btn-sm"
+              onClick={() => copyText(activeFramework.code, `${activeFramework.label} snippet copied.`)}
+            >
               Copy snippet
             </button>
             <button className="btn btn-outline btn-sm" onClick={openTestPage}>
