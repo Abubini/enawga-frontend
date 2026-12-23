@@ -42,6 +42,7 @@ import AdminUsers from './pages/admin/AdminUsers';
 import AdminHealth from './pages/admin/AdminHealth';
 
 import ProjectAnalytics from './pages/dashboard/ProjectAnalytics';
+import Resources from './pages/dashboard/Resources';
 
 export default function App() {
   return (
@@ -68,6 +69,7 @@ export default function App() {
 
               {/* Billing return (Telebirr) */}
               <Route path="/billing/success" element={<BillingSuccess />} />
+              
 
               {/* Dashboard */}
               <Route
@@ -88,6 +90,7 @@ export default function App() {
                 <Route path="github" element={<GitHubList />} />
                 <Route path="github/:repoId" element={<GitHubDetail />} />
                 <Route path="billing" element={<Billing />} />
+                <Route path="resources" element={<Resources />} />   {/* next to the "billing" route */}
                 <Route path="notifications" element={<Notifications />} />
                 <Route path="settings" element={<Settings />} />
               </Route>

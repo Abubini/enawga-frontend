@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, CreditCard, ExternalLink } from 'lucide-react';
+import { Check, CreditCard } from 'lucide-react';
 import { BillingAPI } from '../../lib/api';
 import { PLANS } from '../../lib/plans';
 import { PageLoader, StatusBadge } from '../../components/ui/Primitives';
@@ -17,17 +17,21 @@ export default function Billing() {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [cycle, setCycle] = useState('monthly');
-  const [checkingOut, setCheckingOut] = useState(null);
+  const [pending, setPending] = useState(null); // plan waiting for confirmation
+  const [working, setWorking] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
   const toast = useToast();
 
   const load = async () => {
-    setLoading(true);
     try {
-      const [sub, hist] = await Promise.all([BillingAPI.subscription(), BillingAPI.history()]);
+      // subscription first: it applies any due plan change before history is read
+      const sub = await BillingAPI.subscription();
+      const hist = await BillingAPI.history();
       setSubscription(sub.data);
       setHistory(hist.data);
+      await refreshUser();
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Could not load billing information.'));
     } finally {
       setLoading(false);
     }
@@ -35,32 +39,49 @@ export default function Billing() {
 
   useEffect(() => { load(); }, []);
 
-  const handleCheckout = async (plan) => {
-    setCheckingOut(plan);
+  const run = async (request) => {
+    setWorking(true);
     try {
-      const { data } = await BillingAPI.createPayment({ plan, billing_cycle: cycle === 'annual' ? 'annual' : 'monthly' });
-      localStorage.setItem('enawga_last_order', data.out_trade_no);
-      toast.info('Redirecting to Telebirr to complete payment…');
-      window.location.href = data.to_pay_url;
+      const { data } = await request();
+      toast.success(data.message);
     } catch (err) {
-      toast.error(apiErrorMessage(err, 'Could not start checkout.'));
-      setCheckingOut(null);
+      toast.error(apiErrorMessage(err, 'Something went wrong. Please try again.'));
+    } finally {
+      await load();
+      setWorking(false);
+      setPending(null);
+      setConfirmCancel(false);
     }
   };
 
-  const handleCancel = async () => {
-    setCancelling(true);
-    try {
-      await BillingAPI.cancel();
-      toast.success('Subscription will be cancelled at period end.');
-      await load();
-      await refreshUser();
-      setConfirmCancel(false);
-    } catch (err) {
-      toast.error(apiErrorMessage(err, 'Could not cancel subscription.'));
-    } finally {
-      setCancelling(false);
+  // What the button on a plan card does, given the current subscription
+  const planAction = (p) => {
+    const currentId = subscription?.plan || user?.plan || 'free';
+    if (p.id === 'free') return { label: currentId === 'free' ? 'Current plan' : 'Included', disabled: true };
+    const rank = (id) => PLANS.findIndex((x) => x.id === id);
+    const starts = formatDate(subscription?.expires_at);
+    const later = !!subscription?.scheduled || !!subscription?.in_grace;
+
+    if (rank(p.id) > rank(currentId)) {
+      return {
+        label: currentId === 'free' ? `Subscribe to ${p.name}` : `Upgrade to ${p.name}`,
+        confirm: subscription
+          ? `${p.name} starts now and replaces your ${subscription.plan} plan. Remaining days are not carried over.`
+          : `${p.name} (${cycle}) starts now.`,
+      };
     }
+    if (!subscription) return { label: p.id === currentId ? 'Current plan' : p.name, disabled: true };
+
+    const same = p.id === subscription.plan && cycle === subscription.billing_cycle;
+    if (same) {
+      if (!subscription.can_renew) return { label: 'Current plan', disabled: true };
+      return { label: 'Renew', confirm: `Your next ${p.name} period is added after ${starts}.` };
+    }
+    const label = p.id === subscription.plan ? `Switch to ${cycle}` : `Downgrade to ${p.name}`;
+    const confirm = subscription.in_grace
+      ? `${p.name} (${cycle}) starts now.`
+      : `${p.name} (${cycle}) starts on ${starts}. You keep your current plan until then.`;
+    return { label, confirm, disabled: later && !!subscription.scheduled };
   };
 
   if (loading) return <PageLoader label="Loading billing information…" />;
@@ -70,7 +91,7 @@ export default function Billing() {
       <div className="page-header">
         <div>
           <h1>Billing</h1>
-          <p>Manage your Enawga plan and payment history. All charges are in ETB via Telebirr.</p>
+          <p>Manage your Enawga plan and payment history. Telebirr payment is coming soon, so plans are free to activate for now.</p>
         </div>
       </div>
 
@@ -82,6 +103,7 @@ export default function Billing() {
               <div className="flex items-center gap-2">
                 <span className="badge badge-gold" style={{ fontSize: 14, padding: '4px 12px' }}>{subscription.plan.toUpperCase()}</span>
                 <StatusBadge status={subscription.status} />
+                <span className="badge badge-neutral">{subscription.billing_cycle}</span>
                 {subscription.cancel_at_period_end && <span className="badge badge-warning">Cancels at period end</span>}
               </div>
             </div>
@@ -90,13 +112,30 @@ export default function Billing() {
               <p style={{ fontWeight: 700, color: 'var(--color-navy)' }}>{formatNumber(subscription.amount_etb)} ETB</p>
             </div>
             <div className="text-center">
-              <p style={{ fontSize: 12, color: 'var(--color-slate)' }}>Renews / expires</p>
+              <p style={{ fontSize: 12, color: 'var(--color-slate)' }}>
+                {subscription.in_grace ? 'Expired on' : `Ends in ${subscription.days_left} day${subscription.days_left === 1 ? '' : 's'}`}
+              </p>
               <p style={{ fontWeight: 700, color: 'var(--color-navy)' }}>{formatDate(subscription.expires_at)}</p>
             </div>
-            {subscription.status === 'active' && !subscription.cancel_at_period_end && (
-              <button className="btn btn-outline btn-sm" onClick={() => setConfirmCancel(true)}>Cancel plan</button>
+            {subscription.cancel_at_period_end ? (
+              <button className="btn btn-primary btn-sm" disabled={working} onClick={() => run(BillingAPI.resume)}>Resume plan</button>
+            ) : (
+              <button className="btn btn-outline btn-sm" disabled={working} onClick={() => setConfirmCancel(true)}>Cancel plan</button>
             )}
           </div>
+          {subscription.in_grace && (
+            <p className="text-warning" style={{ marginTop: 12, fontSize: 13 }}>
+              Your plan has ended. Renew before {formatDate(subscription.grace_ends_at)} to keep your features.
+            </p>
+          )}
+          {subscription.scheduled && (
+            <div className="flex items-center gap-3" style={{ marginTop: 12, flexWrap: 'wrap', fontSize: 13 }}>
+              <span>
+                Next: <strong style={{ textTransform: 'capitalize' }}>{subscription.scheduled.plan}</strong> ({subscription.scheduled.billing_cycle}) from {formatDate(subscription.scheduled.starts_at)}
+              </span>
+              <button className="btn btn-ghost btn-sm" disabled={working} onClick={() => run(BillingAPI.removeScheduled)}>Remove</button>
+            </div>
+          )}
         </div>
       )}
 
@@ -111,7 +150,7 @@ export default function Billing() {
       <div className="pricing-grid mb-8">
         {PLANS.map((p) => {
           const price = cycle === 'annual' ? p.annualEtb : p.monthlyEtb;
-          const isCurrent = user?.plan === p.id;
+          const action = planAction(p);
           return (
             <div key={p.id} className={`card price-card ${p.featured ? 'featured' : ''}`}>
               {p.featured && <span className="featured-tag">Most popular</span>}
@@ -124,15 +163,13 @@ export default function Billing() {
               <ul className="price-features">
                 {p.features.map((f) => <li key={f}><Check size={15} /> {f}</li>)}
               </ul>
-              {isCurrent ? (
-                <button className="btn btn-outline btn-block" disabled>Current plan</button>
-              ) : p.id === 'free' ? (
-                <button className="btn btn-outline btn-block" disabled>Included</button>
-              ) : (
-                <button className="btn btn-primary btn-block" onClick={() => handleCheckout(p.id)} disabled={checkingOut === p.id}>
-                  <CreditCard size={15} /> {checkingOut === p.id ? 'Redirecting…' : `Pay with Telebirr`}
-                </button>
-              )}
+              <button
+                className={`btn btn-block ${action.disabled ? 'btn-outline' : 'btn-primary'}`}
+                disabled={action.disabled || working}
+                onClick={() => setPending({ plan: p, ...action })}
+              >
+                {!action.disabled && <CreditCard size={15} />} {action.label}
+              </button>
             </div>
           );
         })}
@@ -160,13 +197,24 @@ export default function Billing() {
       )}
 
       <ConfirmDialog
+        open={!!pending}
+        onClose={() => setPending(null)}
+        onConfirm={() => run(() => BillingAPI.subscribe({ plan: pending.plan.id, billing_cycle: cycle }))}
+        title={pending?.label}
+        message={pending?.confirm}
+        confirmLabel="Confirm"
+        danger={false}
+        loading={working}
+      />
+
+      <ConfirmDialog
         open={confirmCancel}
         onClose={() => setConfirmCancel(false)}
-        onConfirm={handleCancel}
+        onConfirm={() => run(BillingAPI.cancel)}
         title="Cancel your subscription?"
-        message="You'll keep access until the end of the current billing period, then your account will move to the Free plan."
+        message="You'll keep access until the end of the current period, then move to the Free plan. Any upcoming plan is removed."
         confirmLabel="Cancel subscription"
-        loading={cancelling}
+        loading={working}
       />
     </div>
   );

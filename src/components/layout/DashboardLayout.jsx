@@ -19,6 +19,7 @@ import { PlanBadge } from '../ui/Primitives';
 import { useAuth } from '../../context/AuthContext';
 import { NotificationsAPI } from '../../lib/api';
 import './DashboardLayout.css';
+import PausedBanner from './PausedBanner';
 
 const NAV_ITEMS = [
   { to: '/app', label: 'Overview', icon: LayoutDashboard, end: true },
@@ -155,6 +156,7 @@ export default function DashboardLayout() {
         </header>
 
         <main className="dash-content">
+          <PausedBanner />
           <Outlet />
         </main>
       </div>

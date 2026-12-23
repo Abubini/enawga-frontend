@@ -29,6 +29,11 @@ export const BillingAPI = {
   subscription: () => http.get('/billing/subscription'),
   cancel: () => http.post('/billing/cancel'),
   history: () => http.get('/billing/history'),
+  subscribe: (data) => http.post('/billing/subscribe', data),
+  resume: () => http.post('/billing/resume'),
+  removeScheduled: () => http.delete('/billing/scheduled'),
+  resources: () => http.get('/billing/resources'),
+  saveResources: (data) => http.put('/billing/resources', data),
 };
 
 /* ─────────────────────────── Dashboard ─────────────────────────── */

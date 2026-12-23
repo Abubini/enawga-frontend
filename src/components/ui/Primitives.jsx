@@ -47,6 +47,9 @@ const STATUS_STYLES = {
   error: { cls: 'badge-danger', label: 'Error' },
   cancelled: { cls: 'badge-neutral', label: 'Cancelled' },
   expired: { cls: 'badge-neutral', label: 'Expired' },
+  scheduled: { cls: 'badge-warning', label: 'Scheduled' },
+  replaced: { cls: 'badge-neutral', label: 'Replaced' },
+  paused: { cls: 'badge-warning', label: 'Paused' },
 };
 
 export function StatusBadge({ status }) {
