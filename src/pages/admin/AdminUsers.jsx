@@ -7,6 +7,7 @@ import { useToast } from '../../context/ToastContext';
 import { apiErrorMessage } from '../../lib/http';
 import { formatDate } from '../../lib/format';
 import '../dashboard/Dashboard.css';
+import PlanModal from './PlanModal';
 
 
 const PAGE_SIZE = 50;
@@ -18,8 +19,6 @@ export default function AdminUsers() {
   const [page, setPage] = useState(1);
   const [planFilter, setPlanFilter] = useState('');
   const [planModalUser, setPlanModalUser] = useState(null);
-  const [newPlan, setNewPlan] = useState('free');
-  const [savingPlan, setSavingPlan] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const toast = useToast();
@@ -63,25 +62,6 @@ export default function AdminUsers() {
       toast.error(apiErrorMessage(err, 'Could not update the user.'));
     } finally {
       setBusy(false);
-    }
-  };
-
-  const openPlanModal = (user) => {
-    setPlanModalUser(user);
-    setNewPlan(user.plan);
-  };
-
-  const handleSetPlan = async () => {
-    setSavingPlan(true);
-    try {
-      await AdminAPI.setPlan(planModalUser.id, newPlan);
-      toast.success(`${planModalUser.email} moved to ${newPlan}.`);
-      setUsers((prev) => prev.map((u) => (u.id === planModalUser.id ? { ...u, plan: newPlan } : u)));
-      setPlanModalUser(null);
-    } catch (err) {
-      toast.error(apiErrorMessage(err, 'Could not update plan.'));
-    } finally {
-      setSavingPlan(false);
     }
   };
 
@@ -140,7 +120,10 @@ export default function AdminUsers() {
                     {u.email}
                     {u.suspended_at && <div className="badge badge-warning" title={u.suspension_reason}>Suspended</div>}
                   </td>
-                  <td><PlanBadge plan={u.plan} /></td>
+                  <td>
+                    <PlanBadge plan={u.plan} />
+                    {u.grant_expires_at && <div style={{ fontSize: 11 }}>Granted until {formatDate(u.grant_expires_at)}</div>}
+                  </td>
                   <td>
                     {u.is_verified ? (
                       <span className="badge badge-success"><ShieldCheck size={11} /> Verified</span>
@@ -151,7 +134,7 @@ export default function AdminUsers() {
                   <td>{formatDate(u.created_at)}</td>
                   <td>
                     <div className="flex gap-2">
-                      <button className="btn btn-outline btn-sm" onClick={() => openPlanModal(u)}>Change plan</button>
+                      <button className="btn btn-outline btn-sm" onClick={() => setPlanModalUser(u)}>Manage plan</button>
                       {u.suspended_at ? (
                         <button className="btn btn-outline btn-sm" disabled={busy} onClick={() => changeStatus(() => AdminAPI.unsuspend(u.id), `${u.email} restored.`)}>Unsuspend</button>
                       ) : (
@@ -179,27 +162,7 @@ export default function AdminUsers() {
         </button>
       </div>
 
-      <Modal
-        open={!!planModalUser}
-        onClose={() => setPlanModalUser(null)}
-        title={`Change plan — ${planModalUser?.email || ''}`}
-        footer={
-          <>
-            <button className="btn btn-outline" onClick={() => setPlanModalUser(null)}>Cancel</button>
-            <button className="btn btn-primary" onClick={handleSetPlan} disabled={savingPlan}>
-              {savingPlan ? 'Saving…' : 'Save plan'}
-            </button>
-          </>
-        }
-      >
-        <div className="field">
-          <label>New plan</label>
-          <select className="select" value={newPlan} onChange={(e) => setNewPlan(e.target.value)}>
-            {PLANS.map((p) => <option key={p} value={p}>{p}</option>)}
-          </select>
-          <span className="hint">Calls POST /admin/users/{'{id}'}/set-plan — bypasses billing entirely.</span>
-        </div>
-      </Modal>
+      {planModalUser && <PlanModal user={planModalUser} onClose={() => setPlanModalUser(null)} onDone={load} />}
 
       <Modal
         open={!!suspendTarget}

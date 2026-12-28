@@ -50,6 +50,7 @@ const STATUS_STYLES = {
   scheduled: { cls: 'badge-warning', label: 'Scheduled' },
   replaced: { cls: 'badge-neutral', label: 'Replaced' },
   paused: { cls: 'badge-warning', label: 'Paused' },
+  revoked: { cls: 'badge-neutral', label: 'Revoked' },
 };
 
 export function StatusBadge({ status }) {

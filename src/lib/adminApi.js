@@ -32,8 +32,8 @@ export const AdminAPI = {
   // Used to both "log in" (verify the key) and to refresh the stats dashboard.
   stats: () => adminHttp.get('/admin/stats'),
   listUsers: (params) => adminHttp.get('/admin/users', { params }),
-  setPlan: (userId, plan) =>
-    adminHttp.post(`/admin/users/${userId}/set-plan`, null, { params: { plan } }),
+  grant: (userId, data) => adminHttp.post(`/admin/users/${userId}/grant`, data),
+  revokeGrant: (userId, reason) => adminHttp.post(`/admin/users/${userId}/revoke-grant`, { reason }),
   suspend: (userId, reason) => adminHttp.post(`/admin/users/${userId}/suspend`, null, { params: { reason } }),
   unsuspend: (userId) => adminHttp.post(`/admin/users/${userId}/unsuspend`),
   deleteUser: (userId, email) => adminHttp.delete(`/admin/users/${userId}`, { params: { confirm_email: email } }),

@@ -61,16 +61,23 @@ export default function Billing() {
     const rank = (id) => PLANS.findIndex((x) => x.id === id);
     const starts = formatDate(subscription?.expires_at);
     const later = !!subscription?.scheduled || !!subscription?.in_grace;
+    const gift = subscription?.source === 'admin';
 
     if (rank(p.id) > rank(currentId)) {
       return {
         label: currentId === 'free' ? `Subscribe to ${p.name}` : `Upgrade to ${p.name}`,
-        confirm: subscription
+        confirm: gift
+          ? `${p.name} starts now and replaces your complimentary plan${subscription.paused_plan ? ' and your paused paid plan' : ''}.`
+          : subscription
           ? `${p.name} starts now and replaces your ${subscription.plan} plan. Remaining days are not carried over.`
           : `${p.name} (${cycle}) starts now.`,
       };
     }
     if (!subscription) return { label: p.id === currentId ? 'Current plan' : p.name, disabled: true };
+    if (gift) {
+      if (!subscription.can_renew) return { label: p.id === currentId ? 'Current plan' : p.name, disabled: true };
+      return { label: `Choose ${p.name} for later`, confirm: `${p.name} (${cycle}) starts on ${starts}.` };
+    }
 
     const same = p.id === subscription.plan && cycle === subscription.billing_cycle;
     if (same) {
@@ -83,6 +90,8 @@ export default function Billing() {
       : `${p.name} (${cycle}) starts on ${starts}. You keep your current plan until then.`;
     return { label, confirm, disabled: later && !!subscription.scheduled };
   };
+  // during a complimentary plan, "cancelled" refers to the paused paid plan
+  const cancelled = subscription?.source === 'admin' ? subscription.paused_cancelled : subscription?.cancel_at_period_end;
 
   if (loading) return <PageLoader label="Loading billing information…" />;
 
@@ -103,8 +112,8 @@ export default function Billing() {
               <div className="flex items-center gap-2">
                 <span className="badge badge-gold" style={{ fontSize: 14, padding: '4px 12px' }}>{subscription.plan.toUpperCase()}</span>
                 <StatusBadge status={subscription.status} />
-                <span className="badge badge-neutral">{subscription.billing_cycle}</span>
-                {subscription.cancel_at_period_end && <span className="badge badge-warning">Cancels at period end</span>}
+                <span className="badge badge-neutral">{subscription.source === 'admin' ? 'Complimentary' : subscription.billing_cycle}</span>
+                {cancelled && subscription.cancel_at_period_end && <span className="badge badge-warning">Cancels at period end</span>}
               </div>
             </div>
             <div className="text-center">
@@ -117,12 +126,18 @@ export default function Billing() {
               </p>
               <p style={{ fontWeight: 700, color: 'var(--color-navy)' }}>{formatDate(subscription.expires_at)}</p>
             </div>
-            {subscription.cancel_at_period_end ? (
-              <button className="btn btn-primary btn-sm" disabled={working} onClick={() => run(BillingAPI.resume)}>Resume plan</button>
+            {(subscription.source !== 'admin' || subscription.paused_plan) && (cancelled ? (
+              <button className="btn btn-primary btn-sm" disabled={working} onClick={() => run(BillingAPI.resume)}>Resume paid plan</button>
             ) : (
               <button className="btn btn-outline btn-sm" disabled={working} onClick={() => setConfirmCancel(true)}>Cancel plan</button>
-            )}
+            ))}
           </div>
+          {subscription.paused_plan && (
+            <p style={{ marginTop: 12, fontSize: 13 }}>
+              Your paid <strong style={{ textTransform: 'capitalize' }}>{subscription.paused_plan}</strong> plan is paused with {subscription.paused_days} day(s) left. It resumes when the complimentary plan ends.
+              {cancelled ? ' It is set to end after those days.' : ''}
+            </p>
+          )}
           {subscription.in_grace && (
             <p className="text-warning" style={{ marginTop: 12, fontSize: 13 }}>
               Your plan has ended. Renew before {formatDate(subscription.grace_ends_at)} to keep your features.
@@ -186,7 +201,7 @@ export default function Billing() {
               {history.map((h) => (
                 <tr key={h.id}>
                   <td style={{ textTransform: 'capitalize' }}>{h.plan}</td>
-                  <td>{formatNumber(h.amount_etb)} ETB</td>
+                  <td>{h.source === 'admin' ? 'Complimentary' : `${formatNumber(h.amount_etb)} ETB`}</td>
                   <td><StatusBadge status={h.status} /></td>
                   <td>{formatDate(h.created_at)}</td>
                 </tr>
