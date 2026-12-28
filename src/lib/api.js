@@ -12,13 +12,16 @@ export const AuthAPI = {
   resetPassword: (data) => http.post('/auth/reset-password', data),
   changePassword: (data) => http.post('/auth/change-password', data),
   googleLoginUrl: () => `${API_URL}/auth/google/login`,
+  logoutAll: () => http.post('/auth/logout-all'),
 };
 
 /* ─────────────────────────── Users ─────────────────────────── */
 export const UsersAPI = {
   me: () => http.get('/users/me'),
   update: (params) => http.put('/users/me', null, { params }),
-  remove: () => http.delete('/users/me'),
+  deletionPreview: () => http.get('/users/me/deletion-preview'),
+  sendDeletionCode: () => http.post('/users/me/deletion-code'),
+  deleteAccount: (data) => http.post('/users/me/delete', data),
   usage: () => http.get('/users/me/usage'),
   projects: () => http.get('/users/me/projects'),
 };

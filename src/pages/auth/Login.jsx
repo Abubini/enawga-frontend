@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, LogIn } from 'lucide-react';
 import AuthLayout from './AuthLayout';
@@ -36,6 +36,11 @@ export default function Login() {
       setLoading(false);
     }
   };
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('suspended')) {
+      toast.error('Your account is suspended. Contact support.');
+    }
+  }, [location.search]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <AuthLayout
@@ -50,8 +55,8 @@ export default function Login() {
       {needsVerify && (
         <div className="alert alert-warning mb-4">
           Your email isn't verified yet.{' '}
-          <Link to="/verify-email" state={{ email }} style={{ fontWeight: 700 }}>
-            Verify it now
+          <Link to="/register" style={{ fontWeight: 700 }}>
+            Register again with the same email to get a new code
           </Link>
           .
         </div>

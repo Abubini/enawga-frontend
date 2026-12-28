@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
 import { AdminAPI } from '../../lib/adminApi';
 import { PageLoader, PlanBadge, EmptyState } from '../../components/ui/Primitives';
-import { Modal, ConfirmDialog } from '../../components/ui/Modal';
+import { Modal } from '../../components/ui/Modal';
 import { useToast } from '../../context/ToastContext';
 import { apiErrorMessage } from '../../lib/http';
 import { formatDate } from '../../lib/format';
 import '../dashboard/Dashboard.css';
+
 
 const PAGE_SIZE = 50;
 const PLANS = ['free', 'pro', 'enterprise'];
@@ -22,6 +23,11 @@ export default function AdminUsers() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const toast = useToast();
+  const [confirmEmail, setConfirmEmail] = useState('');
+  const [search, setSearch] = useState('');
+  const [suspendTarget, setSuspendTarget] = useState(null);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -30,6 +36,7 @@ export default function AdminUsers() {
         page,
         limit: PAGE_SIZE,
         ...(planFilter ? { plan: planFilter } : {}),
+        ...(search.trim() ? { q: search.trim() } : {}),
       });
       setUsers(data);
     } catch (err) {
@@ -39,7 +46,25 @@ export default function AdminUsers() {
     }
   };
 
-  useEffect(() => { load(); }, [page, planFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const timer = setTimeout(load, 300);
+    return () => clearTimeout(timer);
+  }, [page, planFilter, search]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const changeStatus = async (request, message) => {
+    setBusy(true);
+    try {
+      await request();
+      toast.success(message);
+      setSuspendTarget(null);
+      setReason('');
+      await load();
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Could not update the user.'));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const openPlanModal = (user) => {
     setPlanModalUser(user);
@@ -63,8 +88,8 @@ export default function AdminUsers() {
   const handleDelete = async () => {
     setDeleting(true);
     try {
-      await AdminAPI.deleteUser(deleteTarget.id);
-      toast.success(`${deleteTarget.email} was soft-deleted.`);
+      await AdminAPI.deleteUser(deleteTarget.id, confirmEmail);
+      toast.success(`${deleteTarget.email} is being permanently deleted.`);
       setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id));
       setDeleteTarget(null);
     } catch (err) {
@@ -82,6 +107,7 @@ export default function AdminUsers() {
           <p>All registered users via <code>GET /admin/users</code>. Soft-deleted users are excluded.</p>
         </div>
         <div className="page-header-actions">
+          <input className="input" style={{ width: 220 }} placeholder="Search name or email" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
           <select className="select" style={{ width: 160 }} value={planFilter} onChange={(e) => { setPlanFilter(e.target.value); setPage(1); }}>
             <option value="">All plans</option>
             {PLANS.map((p) => <option key={p} value={p}>{p}</option>)}
@@ -89,7 +115,7 @@ export default function AdminUsers() {
         </div>
       </div>
 
-      {loading ? (
+      {loading && !users.length ? (
         <PageLoader label="Loading users…" />
       ) : users.length === 0 ? (
         <div className="card"><EmptyState title="No users found" description="Try a different plan filter or page." /></div>
@@ -110,7 +136,10 @@ export default function AdminUsers() {
               {users.map((u) => (
                 <tr key={u.id}>
                   <td>{u.name}</td>
-                  <td>{u.email}</td>
+                  <td>
+                    {u.email}
+                    {u.suspended_at && <div className="badge badge-warning" title={u.suspension_reason}>Suspended</div>}
+                  </td>
                   <td><PlanBadge plan={u.plan} /></td>
                   <td>
                     {u.is_verified ? (
@@ -123,7 +152,12 @@ export default function AdminUsers() {
                   <td>
                     <div className="flex gap-2">
                       <button className="btn btn-outline btn-sm" onClick={() => openPlanModal(u)}>Change plan</button>
-                      <button className="btn btn-ghost btn-sm btn-icon" onClick={() => setDeleteTarget(u)} title="Delete user">
+                      {u.suspended_at ? (
+                        <button className="btn btn-outline btn-sm" disabled={busy} onClick={() => changeStatus(() => AdminAPI.unsuspend(u.id), `${u.email} restored.`)}>Unsuspend</button>
+                      ) : (
+                        <button className="btn btn-outline btn-sm" onClick={() => setSuspendTarget(u)}>Suspend</button>
+                      )}
+                      <button className="btn btn-ghost btn-sm btn-icon" onClick={() => { setDeleteTarget(u); setConfirmEmail(''); }} title="Delete user">
                         <Trash2 size={14} className="text-danger" />
                       </button>
                     </div>
@@ -167,15 +201,42 @@ export default function AdminUsers() {
         </div>
       </Modal>
 
-      <ConfirmDialog
+      <Modal
+        open={!!suspendTarget}
+        onClose={() => setSuspendTarget(null)}
+        title={`Suspend ${suspendTarget?.email || ''}`}
+        footer={
+          <>
+            <button className="btn btn-outline" onClick={() => setSuspendTarget(null)}>Cancel</button>
+            <button className="btn btn-primary" disabled={busy || reason.trim().length < 3}
+              onClick={() => changeStatus(() => AdminAPI.suspend(suspendTarget.id, reason.trim()), 'User suspended.')}>
+              Suspend
+            </button>
+          </>
+        }
+      >
+        <div className="field">
+          <label>Reason (the user receives this by email)</label>
+          <input className="input" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </div>
+      </Modal>
+
+      <Modal
         open={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={handleDelete}
-        title="Soft-delete this user?"
-        message={`This sets deleted_at on ${deleteTarget?.email}. It does not immediately purge their data.`}
-        confirmLabel="Delete user"
-        loading={deleting}
-      />
+        title="Permanently delete this user?"
+        footer={
+          <>
+            <button className="btn btn-outline" onClick={() => setDeleteTarget(null)}>Cancel</button>
+            <button className="btn btn-danger" onClick={handleDelete} disabled={deleting || confirmEmail !== deleteTarget?.email}>
+              {deleting ? 'Working…' : 'Delete forever'}
+            </button>
+          </>
+        }
+      >
+        <p>All their projects, bots, files and chat history are erased. Type {deleteTarget?.email} to confirm.</p>
+        <input className="input" value={confirmEmail} onChange={(e) => setConfirmEmail(e.target.value)} />
+      </Modal>
     </div>
   );
 }

@@ -34,6 +34,8 @@ export const AdminAPI = {
   listUsers: (params) => adminHttp.get('/admin/users', { params }),
   setPlan: (userId, plan) =>
     adminHttp.post(`/admin/users/${userId}/set-plan`, null, { params: { plan } }),
-  deleteUser: (userId) => adminHttp.delete(`/admin/users/${userId}`),
+  suspend: (userId, reason) => adminHttp.post(`/admin/users/${userId}/suspend`, null, { params: { reason } }),
+  unsuspend: (userId) => adminHttp.post(`/admin/users/${userId}/unsuspend`),
+  deleteUser: (userId, email) => adminHttp.delete(`/admin/users/${userId}`, { params: { confirm_email: email } }),
   dbHealth: () => adminHttp.get('/admin/health/db'),
 };

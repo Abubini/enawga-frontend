@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Save, KeyRound, Trash2, User } from 'lucide-react';
+import { Save, KeyRound } from 'lucide-react';
 import { UsersAPI, AuthAPI } from '../../lib/api';
-import { ConfirmDialog } from '../../components/ui/Modal';
+import DeleteAccount from './DeleteAccount';
 import { PlanBadge } from '../../components/ui/Primitives';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { apiErrorMessage } from '../../lib/http';
+import { apiErrorMessage, setAccessToken } from '../../lib/http';
 import { formatDate } from '../../lib/format';
 import './Dashboard.css';
 
@@ -24,9 +24,6 @@ export default function Settings() {
   const [currentPw, setCurrentPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [changingPw, setChangingPw] = useState(false);
-
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -50,8 +47,9 @@ export default function Settings() {
     }
     setChangingPw(true);
     try {
-      await AuthAPI.changePassword({ current_password: currentPw, new_password: newPw });
-      toast.success('Password changed.');
+      const { data } = await AuthAPI.changePassword({ current_password: currentPw, new_password: newPw });
+      setAccessToken(data.access_token);
+      toast.success('Password changed. Other devices were signed out.');
       setCurrentPw('');
       setNewPw('');
     } catch (err) {
@@ -61,16 +59,22 @@ export default function Settings() {
     }
   };
 
-  const handleDeleteAccount = async () => {
-    setDeleting(true);
+  const emailPasswordLink = async () => {
     try {
-      await UsersAPI.remove();
-      toast.success('Account deleted. We\'re sorry to see you go.');
-      await logout();
-      navigate('/');
+      await AuthAPI.forgotPassword({ email: user.email });
+      toast.success('Check your email for the link.');
     } catch (err) {
-      toast.error(apiErrorMessage(err, 'Could not delete account.'));
-      setDeleting(false);
+      toast.error(apiErrorMessage(err, 'Could not send the link.'));
+    }
+  };
+
+  const signOutEverywhere = async () => {
+    try {
+      await AuthAPI.logoutAll();
+      await logout();
+      navigate('/login');
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Could not sign out.'));
     }
   };
 
@@ -107,7 +111,6 @@ export default function Settings() {
               <div className="field">
                 <label>Email address</label>
                 <input className="input" value={user?.email} disabled />
-                <span className="hint">Changing your email requires re-verification.</span>
               </div>
               <div className="field">
                 <label>Member since</label>
@@ -125,8 +128,11 @@ export default function Settings() {
                 <KeyRound size={17} className="text-primary" />
                 <h3 style={{ fontSize: 15.5 }}>Change password</h3>
               </div>
-              {user?.oauth_provider ? (
-                <div className="alert alert-info">You signed up with Google — password changes aren't available for OAuth accounts.</div>
+              {!user?.has_password ? (
+                <div className="alert alert-info">
+                  You sign in with Google.{' '}
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={emailPasswordLink}>Email me a link to set a password</button>
+                </div>
               ) : (
                 <>
                   <div className="field">
@@ -142,36 +148,14 @@ export default function Settings() {
                   </button>
                 </>
               )}
+              <hr style={{ margin: '20px 0' }} />
+              <button type="button" className="btn btn-outline btn-sm" onClick={signOutEverywhere}>Sign out on all devices</button>
             </form>
           )}
 
-          {section === 'Danger zone' && (
-            <div className="card card-pad" style={{ maxWidth: 480, borderColor: 'var(--color-danger)' }}>
-              <div className="flex items-center gap-2 mb-3">
-                <User size={17} className="text-danger" />
-                <h3 style={{ fontSize: 15.5 }}>Delete account</h3>
-              </div>
-              <p style={{ fontSize: 13, marginBottom: 16 }}>
-                This schedules your account, bots, projects, and documents for permanent deletion
-                after a 30-day grace period. This cannot be undone.
-              </p>
-              <button className="btn btn-danger" onClick={() => setConfirmDelete(true)}>
-                <Trash2 size={15} /> Delete my account
-              </button>
-            </div>
-          )}
+          {section === 'Danger zone' && <DeleteAccount />}
         </div>
       </div>
-
-      <ConfirmDialog
-        open={confirmDelete}
-        onClose={() => setConfirmDelete(false)}
-        onConfirm={handleDeleteAccount}
-        title="Delete your account?"
-        message="Your account will be soft-deleted immediately and permanently purged after 30 days. This cannot be undone."
-        confirmLabel="Delete account"
-        loading={deleting}
-      />
     </div>
   );
 }
