@@ -25,7 +25,7 @@ export default function Resources() {
     ));
   };
 
-  const load = () => BillingAPI.resources()
+  const load = () => BillingAPI.resources(true)
     .then((r) => apply(r.data))
     .catch((err) => toast.error(apiErrorMessage(err, 'Could not load your resources.')));
 
